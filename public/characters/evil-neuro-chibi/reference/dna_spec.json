@@ -1,9 +1,9 @@
 {
   "name": "evil-neuro-chibi",
-  "updated_at": "2026-11-26T12:55:34",
+  "updated_at": "2026-11-27T00:58:09",
   "dna": "chibi, 1girl, moe, cute VTuber sticker style, bold clean black lineart, anime cel shading, single curved ahoge, light warm beige brown hair, medium long hair, parted wispy bangs, side hair locks, dark crimson red hair ribbon, black broken heart hairpin on bangs, large glossy crimson red eyes, dark upper iris, bright white eye highlights, soft pink cheek blush, tiny cute fang, black oversized long sleeve sweater, dark grey sailor collar, dark crimson red ribbon bow tie, upper body",
   "bg": "white",
-  "mode": "grid_2x2",
+  "mode": "single_seed",
   "base_seed": 20261126,
   "steps": 10,
   "sampler": "euler",

@@ -2,7 +2,7 @@
 name: sprite2video
 description: "从一篇文章（文案）或一个 GitHub 仓库，制作带角色贴图库、丰富代码动效和帧级音效的 Remotion 视频。原生支持两大标杆风格：① 大肥鱼风格（dafeiyu，9:16 竖屏强动效信息图科普，顶部进度条 + NO.xx 标题 + 变色动态背景 + 双语字幕 + 底部常驻 Q 版贴图）；② 卡普迪姆风格（capdim，16:9 横屏复古方格纸叙事/吐槽，底部章节导航条 + 截图/图表 + 右侧情绪立绘）。当用户丢来一篇文章、Markdown、或 GitHub 链接要求做成带角色贴图的代码视频时使用。"
 display_name: "sprite2video · 贴图驱动代码动画视频导演"
-version: 1.2.0
+version: 1.3.0
 tags: [sprite2video, remotion, video, storyboard, github, explainer, dafeiyu, capdim, sprite, sfx, xhs-compliance]
 ---
 
@@ -71,20 +71,31 @@ python .agents/skills/video-sprite-pack/scripts/match_script.py `
 - `BilingualSubtitle`（`dafeiyu` 双语描边 / `capdim` 黑底条）
 - `SfxTrack`（传入每幕转场 `whoosh` + 卡片 `pop` + 角色情绪 `sfx`，自动防撞车与连播降音）
 
-### 第 6 步：抽帧视觉质检与渲染
-渲染前先抽 3~4 个关键帧检查文字是否溢出、贴图是否遮挡正文，**并同步做全平台合规核查（画面、字幕、封面均无网址/外站 UI 栏/私域词）**：
+### 第 6 步：抽帧视觉质检与渲染（一视频一目录）
+**所有输出产物统一按视频建独立目录 `out/<CompId>/` 存放，禁止把成片、封面、文案和质检图平铺堆在 `out/` 根目录**：
+```text
+out/<CompId>/
+├── <CompId>.mp4          # 最终成片（保留视频名，上传多平台不撞名）
+├── cover-16x9.png        # B 站 16:9 主封面（1920×1080）
+├── cover-4x3.png         # B 站 4:3 动态封面（1440×1080）
+├── cover-3x4.png         # 抖音 / 小红书 3:4 竖版封面（1080×1440）
+├── publish.md            # 全平台标题 + 简介 + 空降时间轴 + 标签（麦田发布素材亦可放同目录）
+└── qa/                   # 抽帧质检图（验收完成后可留档或清理）
+```
+
+渲染前先抽 3~4 个关键帧到 `out/<CompId>/qa/` 检查文字是否溢出、贴图是否遮挡正文，**并同步做全平台合规核查（画面、字幕、封面均无网址/外站 UI 栏/私域词）**：
 ```powershell
-npx.cmd remotion still src/index.ts <CompId> out/<CompId>-f1.png --frame=45
-npx.cmd remotion still src/index.ts <CompId> out/<CompId>-f2.png --frame=180
+npx.cmd remotion still src/index.ts <CompId> out/<CompId>/qa/f1.png --frame=45
+npx.cmd remotion still src/index.ts <CompId> out/<CompId>/qa/f2.png --frame=180
 ```
 用 `read_file` 看图无遮挡且合规后，渲染最终成片（一版成片全平台通用）：
 ```powershell
-npx.cmd remotion render src/index.ts <CompId> out/<CompId>.mp4
+npx.cmd remotion render src/index.ts <CompId> out/<CompId>/<CompId>.mp4
 ```
 
 ### 第 7 步：全平台发布资产交付（视频一版通用，平台差异收口到标题与简介，不可跳过）
 
-成片渲染完成后，**必须一并产出全平台发布资产包**（落盘到 `out/<CompId>-bilibili-publish.md`，如需对接麦田工作台可同步按 `maitian-publish` 模板生成 `发布素材.md`）：
+成片渲染完成后，**必须一并产出全平台发布资产包**（全部落盘在同一个视频目录 `out/<CompId>/` 下：文案写 `out/<CompId>/publish.md`，三规格封面输出 `out/<CompId>/cover-16x9.png` / `cover-4x3.png` / `cover-3x4.png`；如需对接麦田工作台可同步按 `maitian-publish` 模板在同目录生成 `发布素材.md`）：
 
 1. **分平台标题（交付前必须实际逐字统计）**
    - **B 站标题（自由发挥，不硬卡短字数，提供 3 组风格主推 1 组）**：

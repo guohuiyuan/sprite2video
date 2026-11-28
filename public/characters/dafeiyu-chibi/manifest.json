@@ -66,9 +66,10 @@
         "npx",
         "git",
         "脚本",
-        "配置",
         "运行",
-        "skill"
+        "skill",
+        "Rust",
+        "Go"
       ],
       "audio_tags": [
         "[轻笑]"
@@ -97,8 +98,6 @@
       ],
       "triggers": [
         "star",
-        "点赞",
-        "关注",
         "三连",
         "收藏",
         "支持",
@@ -312,6 +311,470 @@
       ]
     },
     {
+      "id": "angry_fist",
+      "label": "怒火吐槽",
+      "file": "characters/dafeiyu-chibi/sprites/angry_fist.png",
+      "source": "raw/grid_emotion.png",
+      "framing": "bust",
+      "emotions": [
+        "angry",
+        "rant",
+        "frustrated"
+      ],
+      "triggers": [
+        "全家桶",
+        "弹窗",
+        "广告",
+        "流氓",
+        "生气",
+        "吐槽",
+        "坑",
+        "太差",
+        "难用",
+        "反常识",
+        "毒瘤"
+      ],
+      "audio_tags": [
+        "[喊叫]",
+        "[哼鼻子]",
+        "[啧嘴]"
+      ],
+      "default_motion": "shake_angry",
+      "default_sfx": "stamp",
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      },
+      "size": [
+        1024,
+        1024
+      ]
+    },
+    {
+      "id": "sweat_panic",
+      "label": "冷汗慌张",
+      "file": "characters/dafeiyu-chibi/sprites/sweat_panic.png",
+      "source": "raw/grid_emotion.png",
+      "framing": "bust",
+      "emotions": [
+        "panic",
+        "nervous",
+        "urgent"
+      ],
+      "triggers": [
+        "爆红",
+        "告急",
+        "爆满",
+        "卡顿",
+        "翻车",
+        "断电",
+        "崩溃",
+        "急",
+        "慌",
+        "来不及"
+      ],
+      "audio_tags": [
+        "[喘息]",
+        "[惊呼]"
+      ],
+      "default_motion": "shake_angry",
+      "default_sfx": "thud",
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      },
+      "size": [
+        1024,
+        1024
+      ]
+    },
+    {
+      "id": "starry_amazed",
+      "label": "星星眼种草",
+      "file": "characters/dafeiyu-chibi/sprites/starry_amazed.png",
+      "source": "raw/grid_emotion.png",
+      "framing": "bust",
+      "emotions": [
+        "amazed",
+        "excited",
+        "wow"
+      ],
+      "triggers": [
+        "最香",
+        "太香",
+        "免费",
+        "白嫖",
+        "便携",
+        "只有",
+        "仅",
+        "宝藏",
+        "神仙",
+        "惊艳"
+      ],
+      "audio_tags": [
+        "[惊呼]",
+        "[咯咯笑]"
+      ],
+      "default_motion": "bounce_happy",
+      "default_sfx": "sparkle",
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      },
+      "size": [
+        1024,
+        1024
+      ]
+    },
+    {
+      "id": "sleepy_chill",
+      "label": "躺平托管",
+      "file": "characters/dafeiyu-chibi/sprites/sleepy_chill.png",
+      "source": "raw/grid_emotion.png",
+      "framing": "bust",
+      "emotions": [
+        "chill",
+        "auto",
+        "idle",
+        "relaxed"
+      ],
+      "triggers": [
+        "自动",
+        "定时",
+        "后台",
+        "托盘",
+        "躺平",
+        "省心",
+        "安静",
+        "托管",
+        "不用管",
+        "解放双手"
+      ],
+      "audio_tags": [
+        "[打哈欠]",
+        "[呼气]"
+      ],
+      "default_motion": "float_idle",
+      "default_sfx": "chime",
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      },
+      "size": [
+        1024,
+        1024
+      ]
+    },
+    {
+      "id": "happy_point",
+      "label": "指点重点",
+      "file": "characters/dafeiyu-chibi/sprites/happy_point.png",
+      "source": "raw/grid_explain.png",
+      "framing": "bust",
+      "emotions": [
+        "explain",
+        "highlight",
+        "teach"
+      ],
+      "triggers": [
+        "重点",
+        "第一个",
+        "第二个",
+        "第三个",
+        "记住",
+        "技巧",
+        "秘诀",
+        "核心是",
+        "界面",
+        "来看"
+      ],
+      "audio_tags": [
+        "[轻笑]"
+      ],
+      "default_motion": "pop_in",
+      "default_sfx": "ding",
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      },
+      "size": [
+        1024,
+        1024
+      ]
+    },
+    {
+      "id": "idea_bulb",
+      "label": "灵光乍现",
+      "file": "characters/dafeiyu-chibi/sprites/idea_bulb.png",
+      "source": "raw/grid_explain.png",
+      "framing": "bust",
+      "emotions": [
+        "eureka",
+        "insight",
+        "clever",
+        "solution"
+      ],
+      "triggers": [
+        "原来",
+        "妙招",
+        "解法",
+        "灵感",
+        "恍然大悟",
+        "方法",
+        "思路",
+        "玩法",
+        "黑科技",
+        "发现"
+      ],
+      "audio_tags": [
+        "[吸气]",
+        "[轻笑]"
+      ],
+      "default_motion": "pop_in",
+      "default_sfx": "sparkle",
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      },
+      "size": [
+        1024,
+        1024
+      ]
+    },
+    {
+      "id": "warning_sign",
+      "label": "举牌警示",
+      "file": "characters/dafeiyu-chibi/sprites/warning_sign.png",
+      "source": "raw/warning_sign.png",
+      "framing": "bust",
+      "emotions": [
+        "warning",
+        "risk",
+        "caution",
+        "serious"
+      ],
+      "triggers": [
+        "风险",
+        "提示",
+        "注意",
+        "避坑",
+        "警告",
+        "小心",
+        "谨慎",
+        "千万别",
+        "干崩",
+        "误删",
+        "漏洞"
+      ],
+      "audio_tags": [
+        "[清嗓]",
+        "[吸气]"
+      ],
+      "default_motion": "shake_angry",
+      "default_sfx": "stamp",
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      },
+      "size": [
+        1024,
+        1024
+      ]
+    },
+    {
+      "id": "thumbs_up",
+      "label": "点赞力荐",
+      "file": "characters/dafeiyu-chibi/sprites/thumbs_up.png",
+      "source": "raw/thumbs_up.png",
+      "framing": "bust",
+      "emotions": [
+        "approve",
+        "recommend",
+        "like",
+        "happy"
+      ],
+      "triggers": [
+        "点赞",
+        "推荐",
+        "好用",
+        "清爽",
+        "干净",
+        "好评",
+        "闭眼入",
+        "良心",
+        "零广告",
+        "免费"
+      ],
+      "audio_tags": [
+        "[笑]",
+        "[轻笑]"
+      ],
+      "default_motion": "bounce_happy",
+      "default_sfx": "pop",
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      },
+      "size": [
+        1024,
+        1024
+      ]
+    },
+    {
+      "id": "wrench_tune",
+      "label": "扳手调优",
+      "file": "characters/dafeiyu-chibi/sprites/wrench_tune.png",
+      "source": "raw/grid_props.png",
+      "framing": "bust",
+      "emotions": [
+        "tools",
+        "settings",
+        "tune",
+        "system"
+      ],
+      "triggers": [
+        "高级",
+        "调优",
+        "工具箱",
+        "虚拟内存",
+        "设置",
+        "配置",
+        "迁移",
+        "搬家",
+        "选项",
+        "重构",
+        "修复"
+      ],
+      "audio_tags": [
+        "[清嗓]"
+      ],
+      "default_motion": "nod",
+      "default_sfx": "tick",
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      },
+      "size": [
+        1024,
+        1024
+      ]
+    },
+    {
+      "id": "shield_guard",
+      "label": "举盾守护",
+      "file": "characters/dafeiyu-chibi/sprites/shield_guard.png",
+      "source": "raw/grid_props.png",
+      "framing": "bust",
+      "emotions": [
+        "security",
+        "safe",
+        "guard",
+        "backup"
+      ],
+      "triggers": [
+        "守护",
+        "安全",
+        "签名",
+        "无损",
+        "回退",
+        "撤销",
+        "恢复",
+        "备份",
+        "保护",
+        "不丢数据"
+      ],
+      "audio_tags": [
+        "[闷哼]"
+      ],
+      "default_motion": "pop_in",
+      "default_sfx": "ding",
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      },
+      "size": [
+        1024,
+        1024
+      ]
+    },
+    {
+      "id": "rocket_boost",
+      "label": "火箭提速",
+      "file": "characters/dafeiyu-chibi/sprites/rocket_boost.png",
+      "source": "raw/grid_props.png",
+      "framing": "bust",
+      "emotions": [
+        "fast",
+        "boost",
+        "performance",
+        "speed"
+      ],
+      "triggers": [
+        "提速",
+        "多线程",
+        "并发",
+        "起飞",
+        "秒开",
+        "极速",
+        "回血",
+        "性能",
+        "流畅",
+        "加速",
+        "翻倍"
+      ],
+      "audio_tags": [
+        "[笑]"
+      ],
+      "default_motion": "bounce_happy",
+      "default_sfx": "whoosh",
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      },
+      "size": [
+        1024,
+        1024
+      ]
+    },
+    {
+      "id": "megaphone_cta",
+      "label": "喇叭安利",
+      "file": "characters/dafeiyu-chibi/sprites/megaphone_cta.png",
+      "source": "raw/grid_props.png",
+      "framing": "bust",
+      "emotions": [
+        "announce",
+        "shout",
+        "hook",
+        "promote"
+      ],
+      "triggers": [
+        "狠活",
+        "安利",
+        "重磅",
+        "上线",
+        "发布",
+        "赶紧",
+        "强烈推荐",
+        "冲",
+        "别错过"
+      ],
+      "audio_tags": [
+        "[喊叫]",
+        "[笑]"
+      ],
+      "default_motion": "bounce_happy",
+      "default_sfx": "mallet",
+      "anchor": {
+        "x": 0.5,
+        "y": 1.0
+      },
+      "size": [
+        1024,
+        1024
+      ]
+    },
+    {
       "id": "reject_wave",
       "label": "摆手拒绝",
       "file": "characters/dafeiyu-chibi/sprites/reject_wave.png",
@@ -440,7 +903,6 @@
         "一下就",
         "人话",
         "神器",
-        "高级",
         "厉害",
         "实测"
       ],

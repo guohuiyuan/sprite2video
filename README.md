@@ -1,12 +1,18 @@
-# sprite2video
+<div align="center">
+  <img src="docs/assets/sprite2video-logo.png" alt="sprite2video logo" width="540" />
+
+  <h1>sprite2video</h1>
+
+  <p>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL_v3-blue.svg" alt="License: AGPL v3" /></a>
+    <img src="https://img.shields.io/badge/Remotion-4.x-0b84f3" alt="Remotion" />
+    <img src="https://img.shields.io/badge/Agent_Skills-3_included-16a34a" alt="Agent Skills" />
+  </p>
+</div>
 
 > **一篇文章 / 一个 GitHub 仓库 → 带角色贴图库、连续代码动效、动作绑定音效、AI 配音与 B 站投稿三件套的 Remotion 成片工作台 & Agent Skills。**
 
 纯代码动画看十秒就容易像流水线 PPT。`sprite2video` 把 **角色贴图库生产（锁 DNA/Seed + 全链路 Trace 与一致性留档）+ QQ 秀式台词情绪路由 + OneTake 连续运镜/光标点击动效 + 帧级防撞车音效 + B 站封面/标题/简介自动交付** 整合成了一套可直接给 AI Agent 调用的开源工作台与 Skills。
-
-[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
-![Remotion](https://img.shields.io/badge/Remotion-4.x-0b84f3)
-![Agent Skills](https://img.shields.io/badge/Agent_Skills-3_included-16a34a)
 
 ---
 
@@ -72,6 +78,8 @@ sprite2video/
 │   │   ├── evil-neuro-chibi/           # 萌版 Evil_Neuro_CN 12 表情贴图库（含 reference/raw/trace/consistency）
 │   │   └── dafeiyu-chibi/              # 萌版蓝色大肥鱼 12 表情贴图库（含 reference/raw/trace/consistency）
 │   └── sfx/                            # 10 个免版权数学合成 WAV 短音效
+├── out/                                # 渲染产物（按视频分目录归档）
+│   └── <CompId>/                       # <CompId>.mp4 + cover-16x9/4x3/3x4.png + publish.md + qa/
 └── src/
     ├── Root.tsx                        # 注册双版式视频组合与 B 站双规格封面 <Still>
     ├── lib/onetakeMotion.ts            # OneTake 风格连续动效数学库

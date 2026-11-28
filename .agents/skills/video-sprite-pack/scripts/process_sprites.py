@@ -12,6 +12,8 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
+import time
 from pathlib import Path
 
 import cv2
@@ -42,6 +44,7 @@ def cutout_solid_background(
     tol: float = 28.0,
     soft_band: float = 18.0,
     remove_inner_pockets: bool = True,
+    seal_px: int = 5,
 ) -> Image.Image:
     """
     Remove outer solid backdrop (white or chroma green/blue) via border-seeded floodfill,
@@ -56,37 +59,56 @@ def cutout_solid_background(
     dist = np.linalg.norm(rgb - bg[None, None, :], axis=2)
 
     # Candidate background pixels: within tol of detected backdrop color.
-    # Gently close 1-2px micro-gaps in thin white-lace/anime lineart before border floodfill
-    # so outer floodfill cannot leak into white headbands/collars, then expand outer bg back by 1px.
+    # Seal up to `seal_px` micro-gaps in thin anime lineart (e.g. white lace headdress outlines)
+    # via morphological closing on foreground before border floodfill so outer white NEVER leaks inside!
     bg_candidate = (dist <= tol).astype(np.uint8)
     k3 = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
-    fg_sealed = cv2.dilate((1 - bg_candidate).astype(np.uint8), k3, iterations=1)
+    fg_raw = (1 - bg_candidate).astype(np.uint8)
+    k_seal = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (seal_px * 2 + 1, seal_px * 2 + 1))
+    fg_closed = cv2.morphologyEx(fg_raw, cv2.MORPH_CLOSE, k_seal)
+    fg_sealed = cv2.dilate(fg_closed, k3, iterations=1)
     bg_sealed = (1 - fg_sealed).astype(np.uint8)
 
     num_labels, labels = cv2.connectedComponents(bg_sealed, connectivity=4)
+    # Seed floodfill from top, left, right edges + bottom-left/bottom-right corners ONLY
+    # (skip middle of bottom edge so bust-up white aprons/shirts touching y=h-1 are never eaten!)
+    corner_w = max(2, int(w * 0.08))
     border_labels = set(
-        np.concatenate([labels[0, :], labels[h - 1, :], labels[:, 0], labels[:, w - 1]]).tolist()
+        np.concatenate(
+            [
+                labels[0, :],
+                labels[:, 0],
+                labels[:, w - 1],
+                labels[h - 1, :corner_w],
+                labels[h - 1, w - corner_w :],
+            ]
+        ).tolist()
     )
     border_labels.discard(0)
 
     outer_sealed = np.isin(labels, list(border_labels)).astype(np.uint8)
+    # Expand outer bg back across the sealing dilation, constrained strictly to bg_candidate
+    # AND without crossing into sealed interior regions by limiting expansion to 2px beyond outer_sealed
     is_outer_bg = (cv2.dilate(outer_sealed, k3, iterations=1) > 0) & (bg_candidate > 0)
 
-    # Optional inner pocket removal (e.g. gap between arm and torso), strictly sparing head/hat/headband/torso core
+    # Optional inner pocket removal (e.g. closed ahoge loop, gap between twin-tails/arm and torso)
+    # Strictly spares the face/eyes/mouth core and collar center so eye whites & teeth stay 100% solid.
     if remove_inner_pockets:
-        strict_bg = (dist <= tol * 0.45).astype(np.uint8)
+        strict_bg = (dist <= tol * 0.45).astype(np.uint8) & (~is_outer_bg).astype(np.uint8)
         n2, l2, stats, _ = cv2.connectedComponentsWithStats(strict_bg, connectivity=4)
-        min_pocket = int(h * w * 0.004)
+        min_pocket = max(24, int(h * w * 0.00035))
         for lbl in range(1, n2):
             area = stats[lbl, cv2.CC_STAT_AREA]
             if area >= min_pocket:
                 mask_lbl = l2 == lbl
-                if float(dist[mask_lbl].mean()) < tol * 0.25:
+                if float(dist[mask_lbl].mean()) < tol * 0.28:
                     cx = stats[lbl, cv2.CC_STAT_LEFT] + stats[lbl, cv2.CC_STAT_WIDTH] / 2
                     cy = stats[lbl, cv2.CC_STAT_TOP] + stats[lbl, cv2.CC_STAT_HEIGHT] / 2
-                    # Protect entire head/headband/face/apron/torso core (0.04..0.92 vertical, 0.16..0.84 horizontal)
-                    in_core = (0.16 * w <= cx <= 0.84 * w) and (0.04 * h <= cy <= 0.92 * h)
-                    if not in_core:
+                    # Protect face/eyes/props-near-face (e.g. magnifying glass lens) & collar center,
+                    # while removing closed ahoge loops (y < 0.26h) and outer twin-tail/arm gaps!
+                    in_face_prop_core = (0.18 * w <= cx <= 0.82 * w) and (0.26 * h <= cy <= 0.72 * h)
+                    in_collar_core = (0.38 * w <= cx <= 0.62 * w) and (0.66 * h <= cy <= 0.85 * h)
+                    if not (in_face_prop_core or in_collar_core):
                         is_outer_bg |= mask_lbl
 
     alpha = np.where(is_outer_bg, 0.0, 255.0).astype(np.float32)
@@ -118,6 +140,37 @@ def cutout_solid_background(
 
     out = np.dstack([rgb.astype(np.uint8), np.clip(alpha, 0, 255).astype(np.uint8)])
     return Image.fromarray(out, mode="RGBA")
+
+
+def calibrate_pale_skin(sprite: Image.Image, strength: float = 0.0) -> Image.Image:
+    """
+    Gently restore healthy anime peach skin tone on over-bright pale faces/hands
+    without tinting neutral white clothing, white lace headdresses, or cool eye whites.
+    """
+    if strength <= 0.0:
+        return sprite
+    arr = np.array(sprite.convert("RGBA")).astype(np.float32)
+    r, g, b, a = arr[:, :, 0], arr[:, :, 1], arr[:, :, 2], arr[:, :, 3]
+    h, w = a.shape
+
+    # Identify warm pale skin pixels: bright, slightly warm (R > B by at least 4, R >= G),
+    # low blue dominance, and located in the lower-head / face / hand region (excludes top white headdress!).
+    ys, xs = np.indices((h, w))
+    # Smooth spatial weight: 0 above y=0.28h (protects headdress), 1 inside face/hands (y=0.34..0.95h)
+    y_w = np.clip((ys / max(h, 1) - 0.28) / 0.08, 0.0, 1.0)
+    # Warmth weight: pure white clothes have R-B <= 3 (cool white has R-B < 0); pale skin has R-B >= 4..28
+    warmth = np.clip((r - b - 3.5) / 8.0, 0.0, 1.0)
+    # Avoid touching saturated blush/red/yellow props (keep to bright pale skin where R>225, G>205, B>190)
+    pale_hi = np.clip((r - 220.0) / 18.0, 0.0, 1.0) * np.clip((g - 198.0) / 18.0, 0.0, 1.0) * np.clip((b - 185.0) / 18.0, 0.0, 1.0)
+    # Also ensure R >= G - 1 (excludes greenish/cyan highlights)
+    not_cool = (r >= g - 1.0).astype(np.float32) * (g >= b - 3.0).astype(np.float32)
+    mask = (a > 128).astype(np.float32) * y_w * warmth * pale_hi * not_cool * float(strength)
+
+    # Target soft warm peach shift: reduce G slightly and B more so skin looks rosy-cream instead of stark white
+    arr[:, :, 0] = np.clip(r - 2.0 * mask, 0, 255)
+    arr[:, :, 1] = np.clip(g - 14.0 * mask, 0, 255)
+    arr[:, :, 2] = np.clip(b - 19.0 * mask, 0, 255)
+    return Image.fromarray(arr.astype(np.uint8), mode="RGBA")
 
 
 def normalize_sprite(sprite: Image.Image, canvas_size: int = 1024, fill_ratio: float = 0.90) -> tuple[Image.Image, dict]:
@@ -249,7 +302,16 @@ def build_consistency_sheet(
         draw.text((x + 10, y + cell + 7), caption, fill=(250, 250, 250, 255), font=font)
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    sheet.convert("RGB").save(out_path, "PNG")
+    tmp = out_path.with_name(f".{out_path.stem}.tmp.png")
+    for attempt in range(4):
+        try:
+            sheet.convert("RGB").save(tmp, "PNG")
+            os.replace(tmp, out_path)
+            break
+        except OSError:
+            if attempt == 3:
+                raise
+            time.sleep(0.25)
 
 
 def build_contact_sheet(items: list[tuple[str, str, Image.Image]], out_path: Path, cell: int = 320, cols: int = 4) -> None:
@@ -280,7 +342,16 @@ def build_contact_sheet(items: list[tuple[str, str, Image.Image]], out_path: Pat
         draw.rectangle([x, y + cell, x + cell, y + cell + label_h], fill=(15, 19, 28, 255))
         draw.text((x + 10, y + cell + 8), f"{slot_id}  ({label})", fill=(240, 244, 255, 255), font=font)
 
-    sheet.convert("RGB").save(out_path, "PNG")
+    tmp = out_path.with_name(f".{out_path.stem}.tmp.png")
+    for attempt in range(4):
+        try:
+            sheet.convert("RGB").save(tmp, "PNG")
+            os.replace(tmp, out_path)
+            break
+        except OSError:
+            if attempt == 3:
+                raise
+            time.sleep(0.25)
 
 
 def main() -> int:
@@ -289,6 +360,8 @@ def main() -> int:
     parser.add_argument("--canvas", type=int, default=1024, help="Output square PNG size")
     parser.add_argument("--tol", type=float, default=28.0, help="Background floodfill color distance tolerance")
     parser.add_argument("--no-inner-pockets", action="store_true", help="Strictly keep all enclosed interior areas (best for white hats/headbands)")
+    parser.add_argument("--seal-px", type=int, default=5, help="Lineart gap sealing radius (px) before outer floodfill")
+    parser.add_argument("--skin-warmth", type=float, default=0.0, help="Optional gentle warm peach calibration (0.0-1.0) for over-pale anime faces")
     parser.add_argument("--preview-bg", choices=["paper", "dark"], default="paper", help="Background for consistency_sheet.png preview")
     parser.add_argument("--fill-ratio", type=float, default=0.90, help="Subject fill ratio on output canvas")
     parser.add_argument("--display-name", default="", help="Human-readable character name for manifest.json")
@@ -303,8 +376,21 @@ def main() -> int:
         raise SystemExit(f"Raw directory not found: {raw_dir}")
 
     presets = json.loads(PRESETS_FILE.read_text(encoding="utf-8"))
+    custom_file = pack_dir / "custom_slots.json"
+    if custom_file.exists():
+        custom = json.loads(custom_file.read_text(encoding="utf-8"))
+        presets["grid_groups"] = {**presets.get("grid_groups", {}), **custom.get("grid_groups", {})}
+        presets["slots"] = {**presets.get("slots", {}), **custom.get("slots", {})}
     grid_groups = presets["grid_groups"]
     slot_meta = presets["slots"]
+
+    existing_manifest_path = pack_dir / "manifest.json"
+    existing_display_name = ""
+    if existing_manifest_path.exists():
+        try:
+            existing_display_name = json.loads(existing_manifest_path.read_text(encoding="utf-8")).get("character", {}).get("name", "")
+        except Exception:
+            existing_display_name = ""
 
     raw_images = sorted(p for p in raw_dir.iterdir() if p.suffix.lower() in IMAGE_EXTS)
     if not raw_images:
@@ -339,10 +425,22 @@ def main() -> int:
             raw_img,
             tol=args.tol,
             remove_inner_pockets=not args.no_inner_pockets,
+            seal_px=args.seal_px,
         )
         norm, anchor = normalize_sprite(cut, canvas_size=args.canvas, fill_ratio=args.fill_ratio)
+        if args.skin_warmth > 0:
+            norm = calibrate_pale_skin(norm, strength=args.skin_warmth)
         out_png = sprites_dir / f"{slot_id}.png"
-        norm.save(out_png, "PNG")
+        tmp_png = sprites_dir / f".{slot_id}.tmp.png"
+        for attempt in range(4):
+            try:
+                norm.save(tmp_png, "PNG")
+                os.replace(tmp_png, out_png)
+                break
+            except OSError:
+                if attempt == 3:
+                    raise
+                time.sleep(0.25)
 
         meta = slot_meta.get(slot_id, {})
         label = meta.get("label", slot_id)
@@ -365,10 +463,12 @@ def main() -> int:
         print(f"[SPRITE] {slot_id:16s} ({label}) <- {source_rel}")
 
     contact_path = pack_dir / "contact-sheet.png"
-    build_contact_sheet(sheet_items, contact_path)
+    contact_cols = 6 if len(sheet_items) > 16 else 4
+    build_contact_sheet(sheet_items, contact_path, cols=contact_cols)
 
     consistency_path = pack_dir / "consistency" / "consistency_sheet.png"
-    build_consistency_sheet(sheet_items, pack_dir / "reference", consistency_path, preview_bg=args.preview_bg)
+    consistency_cols = 6 if len(sheet_items) > 15 else 5
+    build_consistency_sheet(sheet_items, pack_dir / "reference", consistency_path, cols=consistency_cols, preview_bg=args.preview_bg)
 
     sprite_ids = [s["id"] for s in manifest_sprites]
     preferred_default = next(
@@ -379,7 +479,7 @@ def main() -> int:
         "schema": "video-sprite-pack/v1",
         "character": {
             "id": pack_name,
-            "name": args.display_name or pack_name,
+            "name": args.display_name or existing_display_name or pack_name,
             "default_pose": preferred_default,
             "canvas": [args.canvas, args.canvas],
         },

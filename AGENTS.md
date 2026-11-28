@@ -24,4 +24,5 @@
 - **Windows PowerShell 注意**：如遇 `npm.ps1` 执行策略报错，使用 `npm.cmd` / `npx.cmd`。
 - **先验收再批量**：生成角色贴图库时，先确认 1 张 2×2 网格或 2 张锁 Seed 样图，再批量补齐完整 12~16 张表情库。
 - **保留素材、Trace 与一致性资产**：每次新建角色贴图库，必须保留 `reference/`（参考图 + `dna_spec.json`）、`raw/`（原始底片及 `archive/`）、`trace/generation_trace.jsonl` 与 `consistency/consistency_sheet.png`。
+- **产物一视频一目录**：每次渲染视频的成片、三规格封面、发布文案与质检帧必须统一归档到 `out/<CompId>/`（`<CompId>.mp4`、`cover-16x9.png`、`cover-4x3.png`、`cover-3x4.png`、`publish.md`、`qa/`），禁止平铺堆放在 `out/` 根目录。
 - **全平台发布三件套随片交付**：每次完成视频渲染，同步交付 B 站吸睛标题（支持适度夸张/反串并圆回观点）+ **抖音/小红书短标题（严格 ≤ 30 字）**、`16:9`（B 站主封面）+ `4:3`（B 站动态）+ `3:4`（抖音/小红书竖版）三规格封面 PNG、以及含“看完你能得到什么”+ 精准空降时间轴 + `#话题标签` 的完整简介。

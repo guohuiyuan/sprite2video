@@ -2,13 +2,34 @@
 name: video-sprite-pack
 description: "用纯文生图（latent-media / latent.moe）批量生产视频专用角色贴图库：自动规划 12 个高频表情动作槽位，支持「2x2 表情网格一次出 4 张（最高一致性、省额度）」与「锁 DNA + 锁 Seed 单张 1024px 高清」双模式；内置自动切片、防误抠外围泛洪去白边、画布锚点归一化、验收拼图 contact-sheet.png，以及 QQ 秀式台词情绪路由清单 manifest.json。当用户需要创建新角色贴图库、补画/重抽某个表情、给视频角色抠图对齐、或把口播文案自动匹配角色反应时使用。"
 display_name: "视频角色贴图库生成器"
-version: 1.0.0
+version: 2.0.0
 tags: [sprite, character-pack, mascot, 贴图库, 表情包, 抠图, latent-media, qq-show, remotion]
 ---
 
-# Video Sprite Pack（视频角色贴图库 Skill）
+# Video Sprite Pack（视频角色贴图库 Skill v2.0）
 
-本 Skill 用于把一句话人设变成**可直接给代码视频（Remotion）调用的透明角色贴图资产包**，并支持类似 **QQ 秀 / Galgame** 的「台词情绪自动触发贴图 + 微动效 + 音效」。
+本 Skill 用于把一句话人设变成**可直接给代码视频（Remotion）调用的透明角色贴图资产包**，内置 **24 个标准高频槽位（6 组 2×2 网格：12 基础 + 12 进阶）**，并支持按视频主题随时通过 `custom_slots.json` 扩展专属道具/动作，配合 **QQ 秀 / Galgame** 式「台词情绪自动触发贴图 + 幕内双表情切换 + 微动效 + 音效」。
+
+---
+
+## 标准 24 槽位体系（6 组 2×2 网格）+ 按需自定义扩展
+
+| 分组包（`--groups`） | 网格名 | 包含 4 槽位 | 适用镜头 |
+|---|---|---|---|
+| `core`（12 张基础） | `grid_core` | `wave_happy` / `curious` / `shocked_fist` / `thinking` | 开场、疑问、破防、思考 |
+| `core` | `grid_react` | `reject_wave` / `sigh_facepalm` / `deadpan_hips` / `smug_wink` | 劝退、叹气、吐槽、得意 |
+| `core` | `grid_action` | `detective_glass` / `typing_laptop` / `celebrate_star` / `salute_bye` | 查源码、敲命令、求 Star、收官 |
+| `extended`（+12 张进阶） | `grid_explain` | `happy_point` / `idea_bulb` / `warning_sign` / `thumbs_up` | 指点重点、灵光一闪、举牌警示风险、点赞力荐 |
+| `extended` | `grid_emotion` | `angry_fist` / `sweat_panic` / `starry_amazed` / `sleepy_chill` | 怒喷全家桶、爆红冷汗慌张、星星眼种草、自动托管躺平 |
+| `extended` | `grid_props` | `wrench_tune` / `shield_guard` / `rocket_boost` / `megaphone_cta` | 扳手调优设置、举蓝盾守护安全、火箭提速性能、喇叭开场安利 |
+| **自定义扩展** | `pack/custom_slots.json` | 任意按视频主题定制的 2×2 网格或单张道具（如扫把/钱袋/书本） | 只需写进该角色目录的 `custom_slots.json`，自动复用锁定的 `dna_spec.json` |
+
+> **零漂移增量扩库（无需重抄 DNA/负向词）**：已有角色包扩充贴图时，省略 `--dna` 会自动从 `public/characters/<name>/reference/dna_spec.json` 读取锁定的 DNA、Seed 与专属负向词：
+> ```powershell
+> # 先试出 1 组 2x2 进阶道具网格验收一致性，再补齐 --groups extended
+> python .agents/skills/video-sprite-pack/scripts/generate_pack.py --name dafeiyu-chibi --groups grid_props
+> python .agents/skills/video-sprite-pack/scripts/process_sprites.py --pack public/characters/dafeiyu-chibi --no-inner-pockets --preview-bg dark
+> ```
 
 ---
 

@@ -5,6 +5,11 @@ Serial character sprite pack generator powered by latent-media (latent.moe).
 Supports two consistency-first modes verified for pure text-to-image:
   - grid_2x2:    1024x1024 2x2 expression sheet (highest consistency, 4 poses/call)
   - single_seed: 1024x1024 single sprite with locked DNA + locked seed (HD + rerollable)
+
+v2.0 upgrades:
+  - 24 standard poses across 6 grid groups (core=12, extended=12, all=24)
+  - Auto-loads saved reference/dna_spec.json when --dna is omitted (easy pack extension!)
+  - Merges pack/custom_slots.json on top of presets/pose_slots.json for per-video custom sprites
 """
 from __future__ import annotations
 
@@ -70,6 +75,19 @@ def ensure_bg_tag(dna: str, bg: str) -> str:
     return f"{dna}, simple background, solid white background"
 
 
+def merge_presets(base_presets: dict, custom_path: Path) -> dict:
+    if not custom_path.exists():
+        return base_presets
+    custom = json.loads(custom_path.read_text(encoding="utf-8"))
+    merged = {
+        **base_presets,
+        "group_bundles": {**base_presets.get("group_bundles", {}), **custom.get("group_bundles", {})},
+        "grid_groups": {**base_presets.get("grid_groups", {}), **custom.get("grid_groups", {})},
+        "slots": {**base_presets.get("slots", {}), **custom.get("slots", {})},
+    }
+    return merged
+
+
 def run_latent_image(
     prompt: str,
     negative: str,
@@ -116,7 +134,6 @@ def run_latent_image(
     if proc.returncode != 0:
         print(proc.stderr or proc.stdout, file=sys.stderr)
         raise RuntimeError(f"latent.py failed for {stem} (exit {proc.returncode})")
-    # stdout contains the JSON emitted by --json
     data = json.loads(proc.stdout.strip())
     data["stem"] = stem
     print(f"[OK] {stem} -> {data.get('file')} ({data.get('width')}x{data.get('height')}, seed={data.get('seed')})")
@@ -124,19 +141,19 @@ def run_latent_image(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Generate a consistent character sprite pack via latent.moe")
+    parser = argparse.ArgumentParser(description="Generate or extend a consistent character sprite pack via latent.moe")
     parser.add_argument("--name", required=True, help="Character pack folder name under public/characters/")
-    parser.add_argument("--dna", required=True, help="Immutable Danbooru-style character DNA tags")
+    parser.add_argument("--dna", default="", help="Immutable Danbooru-style character DNA tags (omit to reuse reference/dna_spec.json)")
     parser.add_argument("--mode", choices=["grid_2x2", "single_seed"], default="grid_2x2")
-    parser.add_argument("--groups", default="", help="Comma-separated grid groups (e.g. grid_core,grid_react)")
+    parser.add_argument("--groups", default="", help="Group bundle (core/extended/all) or comma-separated grid groups")
     parser.add_argument("--only", default="", help="Comma-separated slot IDs for single_seed mode")
-    parser.add_argument("--seed", type=int, default=20261126, help="Base seed to lock character identity")
+    parser.add_argument("--seed", type=int, default=None, help="Base seed to lock character identity (omit to reuse dna_spec.json)")
     parser.add_argument("--seed-offset", type=int, default=0, help="Added to base seed (handy for single rerolls)")
-    parser.add_argument("--bg", choices=["white", "green"], default="white", help="Solid backdrop color")
-    parser.add_argument("--resolution", choices=["square", "portrait", "landscape"], default="square")
-    parser.add_argument("--steps", type=int, default=10)
-    parser.add_argument("--sampler", default="euler", choices=["euler", "res_multistep", "er_sde"])
-    parser.add_argument("--scheduler", default="sgm_uniform", choices=["sgm_uniform", "beta", "beta57", "linear_quadratic"])
+    parser.add_argument("--bg", choices=["white", "green"], default="", help="Solid backdrop color")
+    parser.add_argument("--resolution", choices=["square", "portrait", "landscape"], default="")
+    parser.add_argument("--steps", type=int, default=None)
+    parser.add_argument("--sampler", default="", choices=["", "euler", "res_multistep", "er_sde"])
+    parser.add_argument("--scheduler", default="", choices=["", "sgm_uniform", "beta", "beta57", "linear_quadratic"])
     parser.add_argument("--force", action="store_true", help="Archive existing raw images and regenerate")
     parser.add_argument("--ref-image", default="", help="Optional reference image path to preserve in reference/")
     parser.add_argument("--extra-negative", default="", help="Extra negative prompt terms appended to base negative")
@@ -150,17 +167,43 @@ def main() -> int:
         print("Error: LATENT_IMAGE_KEY not found in environment or keys.env", file=sys.stderr)
         return 1
 
-    presets = json.loads(PRESETS_FILE.read_text(encoding="utf-8"))
-    neg_single, neg_grid = load_negatives()
-    if args.extra_negative.strip():
-        extra = args.extra_negative.strip().strip(",")
-        neg_single = f"{neg_single}, {extra}"
-        neg_grid = f"{neg_grid}, {extra}"
     pack_dir = PROJECT_ROOT / "public" / "characters" / args.name
     raw_dir = pack_dir / "raw"
     archive_dir = raw_dir / "archive"
     ref_dir = pack_dir / "reference"
     trace_dir = pack_dir / "trace"
+    dna_spec_path = ref_dir / "dna_spec.json"
+
+    existing_spec = json.loads(dna_spec_path.read_text(encoding="utf-8")) if dna_spec_path.exists() else {}
+
+    dna = args.dna.strip() or existing_spec.get("dna", "").strip()
+    if not dna:
+        print("Error: --dna is required when reference/dna_spec.json does not exist yet.", file=sys.stderr)
+        return 1
+
+    bg = args.bg or existing_spec.get("bg") or "white"
+    base_seed = args.seed if args.seed is not None else int(existing_spec.get("base_seed", 20261126))
+    resolution = args.resolution or existing_spec.get("resolution") or "square"
+    steps = args.steps if args.steps is not None else int(existing_spec.get("steps", 10))
+    sampler = args.sampler or existing_spec.get("sampler") or "euler"
+    scheduler = args.scheduler or existing_spec.get("scheduler") or "sgm_uniform"
+
+    base_presets = json.loads(PRESETS_FILE.read_text(encoding="utf-8"))
+    presets = merge_presets(base_presets, pack_dir / "custom_slots.json")
+
+    default_neg_single, default_neg_grid = load_negatives()
+    neg_single = existing_spec.get("negative_single") or default_neg_single
+    neg_grid = existing_spec.get("negative_grid") or default_neg_grid
+    if args.extra_negative.strip():
+        extra = args.extra_negative.strip().strip(",")
+        if extra not in neg_single:
+            neg_single = f"{neg_single}, {extra}"
+        if extra not in neg_grid:
+            neg_grid = f"{neg_grid}, {extra}"
+
+    if existing_spec and not args.dna.strip():
+        print(f"[DNA] Reusing locked DNA & negatives from {dna_spec_path} (seed={base_seed})")
+
     if not args.dry_run:
         raw_dir.mkdir(parents=True, exist_ok=True)
         ref_dir.mkdir(parents=True, exist_ok=True)
@@ -173,44 +216,53 @@ def main() -> int:
                 print(f"[REF] Preserved reference image -> {ref_dst}")
 
     now_iso = datetime.datetime.now().isoformat(timespec="seconds")
-    dna_spec_path = ref_dir / "dna_spec.json"
     if not args.dry_run:
         dna_spec = {
             "name": args.name,
             "updated_at": now_iso,
-            "dna": args.dna,
-            "bg": args.bg,
+            "dna": dna,
+            "bg": bg,
             "mode": args.mode,
-            "base_seed": args.seed,
-            "steps": args.steps,
-            "sampler": args.sampler,
-            "scheduler": args.scheduler,
-            "resolution": args.resolution,
+            "base_seed": base_seed,
+            "steps": steps,
+            "sampler": sampler,
+            "scheduler": scheduler,
+            "resolution": resolution,
             "negative_single": neg_single,
             "negative_grid": neg_grid,
-            "notes": args.notes,
+            "notes": args.notes or existing_spec.get("notes", ""),
         }
         dna_spec_path.write_text(json.dumps(dna_spec, ensure_ascii=False, indent=2), encoding="utf-8")
 
     log_path = pack_dir / "generation_log.json"
     trace_jsonl = trace_dir / "generation_trace.jsonl"
-    log_data = json.loads(log_path.read_text(encoding="utf-8")) if log_path.exists() else {"name": args.name, "dna": args.dna, "runs": []}
-    log_data["dna"] = args.dna
-    log_data["base_seed"] = args.seed
+    log_data = json.loads(log_path.read_text(encoding="utf-8")) if log_path.exists() else {"name": args.name, "dna": dna, "runs": []}
+    log_data["dna"] = dna
+    log_data["base_seed"] = base_seed
 
-    dna_full = ensure_bg_tag(args.dna.strip().rstrip(","), args.bg)
-    seed_to_use = args.seed + args.seed_offset
+    dna_full = ensure_bg_tag(dna.rstrip(","), bg)
+    seed_to_use = base_seed + args.seed_offset
 
     tasks: list[tuple[str, str, str]] = []
     if args.mode == "grid_2x2":
         all_groups = presets["grid_groups"]
-        chosen = [g.strip() for g in args.groups.split(",") if g.strip()] or list(all_groups.keys())
+        bundles = presets.get("group_bundles", {})
+        raw_tokens = [g.strip() for g in args.groups.split(",") if g.strip()]
+        if not raw_tokens:
+            chosen = bundles.get("core", list(all_groups.keys()))
+        else:
+            chosen = []
+            for tok in raw_tokens:
+                if tok in bundles:
+                    chosen.extend(bundles[tok])
+                else:
+                    chosen.append(tok)
         for g in chosen:
             if g not in all_groups:
-                print(f"Unknown grid group: {g}. Available: {list(all_groups.keys())}", file=sys.stderr)
+                print(f"Unknown grid group: {g}. Available groups: {list(all_groups.keys())}, bundles: {list(bundles.keys())}", file=sys.stderr)
                 return 1
             gp = all_groups[g]["grid_prompt"]
-            if args.bg == "green":
+            if bg == "green":
                 gp = gp.replace("white background", "solid chroma key green background")
             prompt = f"{gp}, {dna_full}"
             tasks.append((g, prompt, neg_grid))
@@ -243,10 +295,10 @@ def main() -> int:
             out_dir=raw_dir,
             stem=stem,
             seed=seed_to_use,
-            resolution=args.resolution,
-            steps=args.steps,
-            sampler=args.sampler,
-            scheduler=args.scheduler,
+            resolution=resolution,
+            steps=steps,
+            sampler=sampler,
+            scheduler=scheduler,
             dry_run=args.dry_run,
         )
         if not args.dry_run:
@@ -257,10 +309,10 @@ def main() -> int:
                 "prompt": prompt,
                 "negative": negative,
                 "requested_seed": seed_to_use,
-                "steps": args.steps,
-                "sampler": args.sampler,
-                "scheduler": args.scheduler,
-                "resolution": args.resolution,
+                "steps": steps,
+                "sampler": sampler,
+                "scheduler": scheduler,
+                "resolution": resolution,
             }
             log_data["runs"].append(trace_entry)
             log_path.write_text(json.dumps(log_data, ensure_ascii=False, indent=2), encoding="utf-8")
