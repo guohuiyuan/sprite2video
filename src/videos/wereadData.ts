@@ -14,7 +14,7 @@ export interface DafeiyuBeatSpec {
   index: number; // 1..10
   startFrame: number;
   durationFrames: number;
-  audioFile: string;
+  audioFile?: string;
   title: string;
   bgVariant: BackgroundVariant;
   accent: string;

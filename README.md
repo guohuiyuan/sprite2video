@@ -116,6 +116,8 @@ npm run still:cover4x3   # 渲染 B 站 4:3 封面 PNG
 
 *(Windows PowerShell 若遇策略拦截，请使用 `npm.cmd` / `npx.cmd`。)*
 
+> **关于示例音频（`public/audio/`）**：出于第三方音乐版权与体积控制，`public/audio/` 默认在 `.gitignore` 中排除。内置的两个完整案例（`WellSpokenEvilNeuro`、`WeReadDafeiyu`）已通过 `OptionalAudio` 做可选音频降级——**全新 clone 后直接渲染完整案例也能正常出片（保留全部画面动效与内置 `public/sfx/` 音效，缺失的配音与 BGM 自动静音跳过）**；自行用 `latent.py tts` 生成配音并放入对应路径后会自动生效。
+
 ---
 
 ## 常用脚本命令

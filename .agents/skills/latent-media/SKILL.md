@@ -3,7 +3,7 @@ name: latent-media
 description: "调用 Latent 两个云端 API 出声与出图：audio.latent.moe 做文本转语音（音色库 165 个社区音色，按 slug 指定，台词内可嵌 [轻笑] [叹气] [耳语] 等气声事件），latent.moe 做文生图（异步排队，方形/竖版/横版三档）。当用户要求「用某个声音念这段」「给这句台词配音」「换个音色」「生成一张插画/配图」「按 tag 找张参考图」时使用。音色列表需站点 cookie，合成与出图只需 API key。"
 display_name: "Latent 配音·出图"
 agent_created: true
-version: 1.2.1
+version: 1.3.0
 license: AGPL-3.0
 tags: [tts, 语音合成, 配音, 音色库, text-to-speech, 文生图, image-generation, latent, audio.latent.moe, latent.moe]
 ---
@@ -20,12 +20,15 @@ tags: [tts, 语音合成, 配音, 音色库, text-to-speech, 文生图, image-ge
 ## 准备
 
 ```bash
-python scripts/latent.py keys --audio lat_tk_xxx --image lat_sk_xxx   # 写入 keys.env（已 gitignore）
-python scripts/latent.py doctor                                        # audio.ok / image.ok 都为 true 再往下
+python scripts/latent.py keys --audio lat_tk_xxx --image lat_sk_xxx   # 写入仓库根 keys.env（已 gitignore）
+python scripts/latent.py doctor                                        # 带 key 真实探活，audio.ok / image.ok 都为 true 再往下
+python scripts/latent.py doctor --no-probe                             # 离线/零额度检查：仅校验本地 key 配置与格式（ok 为 null）
 ```
 
-- 语音 key 前缀 `lat_tk_`，图像 key 前缀 `lat_sk_`，**不能混用**；也支持 `LATENT_AUDIO_KEY` / `LATENT_IMAGE_KEY` 环境变量或单次 `--key`。
-- 语音 key 30 天过期（重登站点续期），一账号最多 5 把。
+- **密钥查找优先级**：`--key` > 环境变量（`LATENT_AUDIO_KEY` / `LATENT_IMAGE_KEY`）> **仓库根 `keys.env`** > 当前目录 `keys.env` > skill 目录 `keys.env` > `~/.config/latent/keys.env`。
+- **占位符校验**：`keys.env.example` 中的 `lat_tk_xxxx...` / `lat_sk_xxxx...` 会被自动识别为未配置占位符，直接提示替换，不再盲发注定 401 的请求。
+- **`doctor` 真实探活**：图像侧带 key 查 `/api/generate/status`，音频侧带 key 用 1 字文本（`"测"`，可用 `--probe-voice` 指定音色）探活 `/v1/audio/speech`，能真实区分 200 / 401 / 429 / 5xx；离线或不想消耗任何额度时传 `--no-probe`。
+- 语音 key 前缀 `lat_tk_`，图像 key 前缀 `lat_sk_`，**不能混用**；语音 key 30 天过期（重登站点续期），一账号最多 5 把。
 
 ## 先看有哪些声音（语音列表要 cookie）
 

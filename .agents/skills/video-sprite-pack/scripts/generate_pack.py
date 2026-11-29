@@ -29,6 +29,16 @@ PRESETS_FILE = SKILL_DIR / "presets" / "pose_slots.json"
 NEG_FILE = SKILL_DIR / "presets" / "negative_base.txt"
 
 
+def _is_placeholder(val: str) -> bool:
+    low = val.strip().lower()
+    if not low:
+        return True
+    if any(m in low for m in ("xxxx", "your_", "example", "placeholder", "changeme")):
+        return True
+    body = val.split("_", 2)[-1] if val.count("_") >= 2 else val
+    return len(body) >= 8 and any(ch * 8 in body for ch in set(body))
+
+
 def load_env_file(path: Path) -> None:
     if not path.exists():
         return
@@ -39,7 +49,7 @@ def load_env_file(path: Path) -> None:
         k, v = line.split("=", 1)
         k = k.strip()
         v = v.strip().strip('"').strip("'")
-        if k and v and k not in os.environ:
+        if k and v and not _is_placeholder(v) and k not in os.environ:
             os.environ[k] = v
 
 
@@ -163,8 +173,9 @@ def main() -> int:
 
     load_env_file(PROJECT_ROOT / "keys.env")
     load_env_file(PROJECT_ROOT / ".agents" / "skills" / "latent-media" / "keys.env")
+    load_env_file(Path.home() / ".config" / "latent" / "keys.env")
     if not args.dry_run and not os.environ.get("LATENT_IMAGE_KEY"):
-        print("Error: LATENT_IMAGE_KEY not found in environment or keys.env", file=sys.stderr)
+        print("Error: LATENT_IMAGE_KEY not found (or still a placeholder) in environment or keys.env", file=sys.stderr)
         return 1
 
     pack_dir = PROJECT_ROOT / "public" / "characters" / args.name

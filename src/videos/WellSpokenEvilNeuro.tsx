@@ -1,10 +1,8 @@
 import React from "react";
 import {
   AbsoluteFill,
-  Audio,
   Sequence,
   interpolate,
-  staticFile,
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
@@ -13,6 +11,7 @@ import { CharacterSprite } from "../components/CharacterSprite";
 import { DynamicBackground } from "../components/DynamicBackground";
 import { CountUpCard, StampBadge } from "../components/MotionWidgets";
 import { AnimatedCursor, CameraRig, DieCutCard } from "../components/OneTakePrimitives";
+import { OptionalAudio } from "../components/OptionalAudio";
 import { SfxTrack } from "../components/SfxTrack";
 import { BottomChapterBar } from "../components/TopProgressBar";
 import {
@@ -1463,13 +1462,13 @@ export const WellSpokenEvilNeuro: React.FC = () => {
           durationInFrames={beat.durationFrames}
         >
           <BeatScene beat={beat} />
-          <Audio src={staticFile(beat.audioFile)} volume={1.0} />
+          <OptionalAudio src={beat.audioFile} volume={1.0} />
         </Sequence>
       ))}
 
-      {/* Steady lofi editorial BGM from go-music-dl (smooth intro/outro fade, no ducking pump) */}
-      <Audio
-        src={staticFile("audio/well-spoken/bgm.mp3")}
+      {/* Steady lofi editorial BGM from go-music-dl (optional: skips cleanly if public/audio/ absent) */}
+      <OptionalAudio
+        src="audio/well-spoken/bgm.mp3"
         loop
         volume={(f) => {
           const fadeIn = interpolate(f, [0, 45], [0, 1], { extrapolateRight: "clamp" });

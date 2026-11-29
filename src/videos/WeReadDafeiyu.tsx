@@ -1,10 +1,8 @@
 import React from "react";
 import {
   AbsoluteFill,
-  Audio,
   Sequence,
   interpolate,
-  staticFile,
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
@@ -13,6 +11,7 @@ import { CharacterSprite } from "../components/CharacterSprite";
 import { DynamicBackground } from "../components/DynamicBackground";
 import { CompareBar, CountUpCard, StampBadge, TerminalBox } from "../components/MotionWidgets";
 import { AnimatedCursor, CameraRig } from "../components/OneTakePrimitives";
+import { OptionalAudio } from "../components/OptionalAudio";
 import { SfxTrack } from "../components/SfxTrack";
 import { TopProgressBar } from "../components/TopProgressBar";
 import { clamp, easeOutCubic, popIn, pressPulse, seg, wordRise } from "../lib/onetakeMotion";
@@ -719,13 +718,13 @@ export const WeReadDafeiyu: React.FC = () => {
           durationInFrames={beat.durationFrames}
         >
           <DafeiyuScene beat={beat} />
-          <Audio src={staticFile(beat.audioFile)} volume={1.0} />
+          <OptionalAudio src={beat.audioFile} volume={1.0} />
         </Sequence>
       ))}
 
-      {/* Upbeat anime instrumental BGM from go-music-dl (smooth fade in/out, steady 0.11 bed) */}
-      <Audio
-        src={staticFile("audio/weread/bgm.mp3")}
+      {/* Upbeat anime instrumental BGM from go-music-dl (optional: skips cleanly if public/audio/ absent) */}
+      <OptionalAudio
+        src="audio/weread/bgm.mp3"
         loop
         volume={(f) => {
           const fadeIn = interpolate(f, [0, 36], [0, 1], { extrapolateRight: "clamp" });

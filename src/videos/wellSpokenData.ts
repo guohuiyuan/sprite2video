@@ -26,7 +26,7 @@ export interface BeatSpec {
   chapterIndex: number;
   startFrame: number;
   durationFrames: number;
-  audioFile: string;
+  audioFile?: string;
   subtitles: SubChunk[];
   pose: string;
   placement: SpritePlacement;

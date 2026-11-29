@@ -58,8 +58,9 @@ python .agents/skills/video-sprite-pack/scripts/match_script.py `
 ```
 人工/Agent 快速扫一遍 `routed.json`，必要时微调某幕的 `pose`、`motion` 或 `sfx`。
 
-### 第 4 步：准备配音与 SFX（可选真实 TTS，或按字数预估时长）
-- 若配置了 `LATENT_AUDIO_KEY`，调用 `.agents/skills/latent-media/scripts/latent.py tts` 逐幕生成 `.mp3` 并用 `duration_ms` 精确反推每幕 `durationInFrames = Math.ceil(duration_ms / 1000 * 30) + 8`。
+### 第 4 步：准备配音与 SFX（有真实音频时严禁沿用估算时长）
+- 若配置了 `LATENT_AUDIO_KEY`，调用 `.agents/skills/latent-media/scripts/latent.py tts` 逐幕生成 `.mp3`，**务必优先以真实音频的 `duration_ms`（或 `ffprobe` 时长）反推每幕 `durationInFrames = Math.ceil(duration_ms / 1000 * 30) + 8`**，不要直接拿 `match_script.py` 的无配音预估值去定帧数。
+- 仅在完全不生成 TTS 的静音草稿阶段，才使用 `match_script.py` 的分段时长估算（支持 `--cn-cps` / `--en-sec` / `--punct-sec` 微调语速）。
 - 确保 `public/sfx/` 下 10 个基础音效已就绪（缺失则跑 `python .agents/skills/sprite2video/scripts/generate_sfx.py -o public/sfx`）。
 
 ### 第 5 步：用内置组件组装 Remotion 视频

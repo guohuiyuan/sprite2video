@@ -98,7 +98,7 @@ python .agents/skills/video-sprite-pack/scripts/process_sprites.py `
 
 ### 第 4 步：QQ 秀式台词自动路由（`match_script.py`）
 
-把口播台词（每行一句，可含 `[叹气]` `[轻笑]` 等 Latent Audio 气声事件）交给路由器，自动输出带角色表情、微动效和音效的分镜 JSON：
+把口播台词（每行一句，可含 `[叹气]` `[轻笑]` 等 Latent Audio 气声事件）交给路由器，自动输出带角色表情、微动效和音效的分镜 JSON（内置否定语境/「不是A，而是B」转折过滤，并采用中英分段时长模型 `--cn-cps` / `--en-sec` / `--punct-sec` 避免英文标识符被逐字母高估）：
 
 ```powershell
 python .agents/skills/video-sprite-pack/scripts/match_script.py `
@@ -106,6 +106,8 @@ python .agents/skills/video-sprite-pack/scripts/match_script.py `
   --script my_script.txt `
   -o routed_storyboard.json
 ```
+
+> **时长优先原则**：`match_script.py` 输出的 `duration_sec` / `duration_frames` 仅作为无配音时的预估参考（基于 26 句中英技术讲解样本标定）；**一旦生成真实 TTS 配音，务必以真实音频时长（`duration_ms` / `ffprobe`）为准反推帧数，不要直接沿用预估值**。
 
 ---
 

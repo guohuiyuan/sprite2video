@@ -8,7 +8,7 @@
   python scripts/latent.py image --prompt "1girl, watercolor" -o pic.webp
   python scripts/latent.py voices | status | resolve | job | doctor | keys
 
-密钥来源优先级：--key / 环境变量 / keys.env（skill 根目录）/ ~/.config/latent/keys.env
+密钥来源优先级：--key / 环境变量 / 仓库根 keys.env / 当前目录 keys.env / skill 根 keys.env / ~/.config/latent/keys.env
 列音色库需要站点登录 cookie（LATENT_COOKIE），合成与出图只需要 key。
 """
 
@@ -26,16 +26,52 @@ from pathlib import Path
 from urllib import error, parse, request
 
 SKILL_ROOT = Path(__file__).resolve().parent.parent
+
+
+def _detect_project_root() -> Path | None:
+    """When installed under <repo>/.agents/skills/<skill>, resolve <repo>."""
+    if SKILL_ROOT.parent.name == "skills" and SKILL_ROOT.parent.parent.name in (
+        ".agents", ".claude", ".cursor", ".codex", ".gemini"
+    ):
+        return SKILL_ROOT.parent.parent.parent
+    return None
+
+
+PROJECT_ROOT = _detect_project_root()
 AUDIO_BASE = "https://audio.latent.moe"
 IMAGE_BASE = "https://latent.moe"
 AUDIO_ENV, IMAGE_ENV = "LATENT_AUDIO_KEY", "LATENT_IMAGE_KEY"
 AUDIO_ALIASES = (AUDIO_ENV, "AUDIO_KEY", "LATENT_TTS_KEY")
 IMAGE_ALIASES = (IMAGE_ENV, "IMAGE_KEY", "LATENT_SK_KEY")
 COOKIE_ALIASES = ("LATENT_COOKIE", "LATENT_AUDIO_COOKIE")
-KEY_FILES = [SKILL_ROOT / "keys.env", Path.home() / ".config" / "latent" / "keys.env"]
 USER_CONFIG_DIR = Path.home() / ".config" / "latent"
+
+
+def _build_key_files() -> list[Path]:
+    candidates: list[Path] = []
+    if PROJECT_ROOT is not None:
+        candidates.append(PROJECT_ROOT / "keys.env")
+    candidates.append(Path.cwd() / "keys.env")
+    candidates.append(SKILL_ROOT / "keys.env")
+    candidates.append(USER_CONFIG_DIR / "keys.env")
+    seen: set[Path] = set()
+    ordered: list[Path] = []
+    for p in candidates:
+        try:
+            rp = p.resolve()
+        except OSError:
+            rp = p
+        if rp not in seen:
+            seen.add(rp)
+            ordered.append(p)
+    return ordered
+
+
+KEY_FILES = _build_key_files()
+API_KEY_RE = re.compile(r"^lat_(tk|sk)_[A-Za-z0-9_-]{16,}$")
+_PLACEHOLDER_MARKERS = ("xxxx", "your_", "example", "placeholder", "changeme")
 VOICE_PAGE_SIZE = 24
-USER_AGENT = "latent-media-skill/1.2"
+USER_AGENT = "latent-media-skill/1.3"
 FMT_EXT = {"mp3": ".mp3", "wav": ".wav", "opus": ".opus"}
 MEDIA_EXT = {"image/webp": ".webp", "image/png": ".png", "image/jpeg": ".jpg", "audio/mpeg": ".mp3",
              "audio/wav": ".wav", "audio/x-wav": ".wav", "audio/ogg": ".opus", "audio/opus": ".opus"}
@@ -93,6 +129,18 @@ def state_file(name: str) -> Path:
     die(f"没有可写目录，无法保存 {name}")
 
 
+def keys_target_file() -> Path:
+    """keys.env 写入位置：仓库内优先项目根目录（与 README 一致），否则退回 skill 目录或 ~/.config/latent。"""
+    folders = []
+    if PROJECT_ROOT is not None:
+        folders.append(PROJECT_ROOT)
+    folders.extend((SKILL_ROOT, USER_CONFIG_DIR, Path.cwd()))
+    for folder in folders:
+        if writable_dir(folder):
+            return folder / "keys.env"
+    die("没有可写目录，无法保存 keys.env")
+
+
 def read_env_file(path: Path) -> dict:
     data = {}
     if not path.is_file():
@@ -106,27 +154,111 @@ def read_env_file(path: Path) -> dict:
     return data
 
 
-def lookup(aliases: tuple, cli_value: str | None, label: str, hint: str) -> str:
-    if cli_value:
-        return cli_value.strip()
+def _is_placeholder(val: str) -> bool:
+    v = val.strip()
+    if not v:
+        return True
+    low = v.lower()
+    if any(m in low for m in _PLACEHOLDER_MARKERS):
+        return True
+    body = v.split("_", 2)[-1] if v.count("_") >= 2 else v
+    if len(body) >= 8 and re.search(r"(.)\1{7,}", body):
+        return True
+    return False
+
+
+def _validate_api_key(val: str, expected_prefix: str | None) -> tuple[bool, str | None]:
+    v = val.strip()
+    if _is_placeholder(v):
+        return False, "placeholder"
+    if expected_prefix and not v.startswith(expected_prefix):
+        return False, f"wrong_prefix:{expected_prefix}"
+    if not API_KEY_RE.match(v):
+        return False, "invalid_format"
+    return True, None
+
+
+def lookup(
+    aliases: tuple,
+    cli_value: str | None,
+    label: str,
+    hint: str,
+    *,
+    validate_key: bool = False,
+    expected_prefix: str | None = None,
+) -> str:
+    saw_placeholder = False
+    bad_reason: str | None = None
+
+    def _check(raw: str | None, source: str) -> str | None:
+        nonlocal saw_placeholder, bad_reason
+        if not raw or not raw.strip():
+            return None
+        val = raw.strip()
+        if not validate_key:
+            if _is_placeholder(val):
+                saw_placeholder = True
+                return None
+            return val
+        ok, reason = _validate_api_key(val, expected_prefix)
+        if ok:
+            return val
+        if reason == "placeholder":
+            saw_placeholder = True
+            return None
+        if reason and reason.startswith("wrong_prefix:"):
+            want = reason.split(":", 1)[1]
+            bad_reason = f"{label} 格式错误（来源：{source}）：必须以 {want} 开头，不能混用语音/图像 key"
+        else:
+            bad_reason = f"{label} 格式无效（来源：{source}）：应为 {expected_prefix or 'lat_xx_'} 后接至少 16 位字符"
+        return None
+
+    if cli_value is not None:
+        found = _check(cli_value, "--key")
+        if found:
+            return found
+        if bad_reason:
+            die(bad_reason, "invalid_api_key")
+        die(f"{label} 未配置（--key 为示例占位符或空值）：{hint}")
+
     for name in aliases:
-        val = os.environ.get(name)
-        if val and val.strip():
-            return val.strip()
+        found = _check(os.environ.get(name), f"环境变量 {name}")
+        if found:
+            return found
+
     for path in KEY_FILES:
         table = read_env_file(path)
         for name in aliases:
             if table.get(name):
-                return table[name].strip()
+                found = _check(table[name], f"{path} ({name})")
+                if found:
+                    return found
+
+    if bad_reason:
+        die(bad_reason, "invalid_api_key")
+    if saw_placeholder:
+        die(f"缺少 {label}（检测到未替换的示例占位符，请填入真实 key）：{hint}")
     die(f"缺少 {label}：{hint}")
 
 
 def get_key(kind: str, cli_value: str | None = None) -> str:
     if kind == "audio":
-        return lookup(AUDIO_ALIASES, cli_value, "语音 API key",
-                      f"设置环境变量 {AUDIO_ENV}，或写入 {KEY_FILES[0]}（见 keys.env.example）")
-    return lookup(IMAGE_ALIASES, cli_value, "图像 API key",
-                  f"设置环境变量 {IMAGE_ENV}，或写入 {KEY_FILES[0]}（见 keys.env.example）")
+        return lookup(
+            AUDIO_ALIASES,
+            cli_value,
+            "语音 API key",
+            f"设置环境变量 {AUDIO_ENV}，或写入 {KEY_FILES[0]}（见 keys.env.example）",
+            validate_key=True,
+            expected_prefix="lat_tk_",
+        )
+    return lookup(
+        IMAGE_ALIASES,
+        cli_value,
+        "图像 API key",
+        f"设置环境变量 {IMAGE_ENV}，或写入 {KEY_FILES[0]}（见 keys.env.example）",
+        validate_key=True,
+        expected_prefix="lat_sk_",
+    )
 
 
 def get_cookie(cli_value: str | None = None) -> str:
@@ -576,31 +708,84 @@ def cmd_resolve(args) -> None:
 
 
 def cmd_doctor(args) -> None:
-    report = {"audio_key": None, "image_key": None, "audio": None, "image": None, "notes": []}
+    report = {
+        "audio_key": None,
+        "image_key": None,
+        "key_files_checked": [str(p) for p in KEY_FILES],
+        "audio": None,
+        "image": None,
+        "notes": [],
+    }
+    resolved_keys: dict[str, str | None] = {"audio": None, "image": None}
+    key_errors: dict[str, str] = {}
     for kind, field_name in (("audio", "audio_key"), ("image", "image_key")):
         try:
-            report[field_name] = mask(get_key(kind, getattr(args, kind + "_key", None)))
-        except Fail:
+            k = get_key(kind, getattr(args, kind + "_key", None))
+            resolved_keys[kind] = k
+            report[field_name] = mask(k)
+        except Fail as exc:
             report[field_name] = "(未配置)"
-            report["notes"].append(f"{kind} key 未配置")
-    try:
-        key = get_key("image")
-        st, _, raw = call("GET", f"{IMAGE_BASE}/api/generate/status", key, timeout=60)
-        report["image"] = {"ok": st == 200, "http": st, **(json.loads(raw.decode("utf-8")) if st == 200 else {})}
-    except Fail as exc:
-        report["image"] = {"ok": False, "error": str(exc)}
-    try:
-        st, _, _ = call("GET", f"{AUDIO_BASE}/docs/api", None, timeout=60)
-        report["audio"] = {"ok": st == 200, "docs_http": st}
-    except Fail as exc:
-        report["audio"] = {"ok": False, "error": str(exc)}
+            key_errors[kind] = str(exc)
+            report["notes"].append(f"{kind} key：{exc}")
+
+    # Image check
+    if not resolved_keys["image"]:
+        report["image"] = {"ok": False, "probed": False, "error": key_errors["image"]}
+    elif args.no_probe:
+        report["image"] = {"ok": None, "probed": False, "note": "skipped by --no-probe"}
+    else:
+        try:
+            st, _, raw = call("GET", f"{IMAGE_BASE}/api/generate/status", resolved_keys["image"], timeout=60)
+            if st == 200:
+                report["image"] = {"ok": True, "http": st, "probed": True, **json.loads(raw.decode("utf-8"))}
+            else:
+                code, msg = parse_error(raw)
+                report["image"] = {"ok": False, "http": st, "probed": True, "error_code": code, "error": msg}
+        except Fail as exc:
+            report["image"] = {"ok": False, "probed": True, "error": str(exc)}
+
+    # Audio check: authenticated 1-char probe to /v1/audio/speech (not unauthenticated /docs/api)
+    if not resolved_keys["audio"]:
+        report["audio"] = {"ok": False, "probed": False, "error": key_errors["audio"]}
+    elif args.no_probe:
+        report["audio"] = {"ok": None, "probed": False, "note": "skipped by --no-probe"}
+    else:
+        try:
+            payload = {
+                "model": "latent-audio",
+                "voice": args.probe_voice,
+                "input": "测",
+                "response_format": "mp3",
+            }
+            st, _, raw = call("POST", f"{AUDIO_BASE}/v1/audio/speech", resolved_keys["audio"], payload, timeout=60)
+            if st == 200:
+                report["audio"] = {
+                    "ok": True,
+                    "http": st,
+                    "probed": True,
+                    "voice": args.probe_voice,
+                    "bytes": len(raw),
+                }
+            else:
+                code, msg = parse_error(raw)
+                report["audio"] = {
+                    "ok": False,
+                    "http": st,
+                    "probed": True,
+                    "voice": args.probe_voice,
+                    "error_code": code,
+                    "error": msg,
+                }
+        except Fail as exc:
+            report["audio"] = {"ok": False, "probed": True, "error": str(exc)}
+
     emit(report)
-    if any(not (report[k] or {}).get("ok") for k in ("audio", "image")):
+    if any((report[k] or {}).get("ok") is False for k in ("audio", "image")):
         sys.exit(1)
 
 
 def cmd_keys(args) -> None:
-    path = state_file("keys.env")
+    path = keys_target_file()
     table = read_env_file(path)
     if args.audio:
         table[AUDIO_ENV] = args.audio.strip()
@@ -700,7 +885,11 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--download", help="直接下载到该路径/目录")
     r.set_defaults(func=cmd_resolve, json=True)
 
-    d = sub.add_parser("doctor", help="检查 key 与两个服务是否可达")
+    d = sub.add_parser("doctor", help="检查 key 有效性与两个服务是否可达（带真实鉴权探活）")
+    d.add_argument("--no-probe", action="store_true", help="离线/零额度模式：仅检查本地 key 配置与格式，不发网络请求")
+    d.add_argument("--probe-voice", default="voice-120", help="音频 1 字探活使用的音色 slug（默认 voice-120）")
+    d.add_argument("--audio-key", help="临时指定语音 key 进行检查")
+    d.add_argument("--image-key", help="临时指定图像 key 进行检查")
     d.set_defaults(func=cmd_doctor, json=True)
 
     k = sub.add_parser("keys", help="查看/写入 keys.env")
